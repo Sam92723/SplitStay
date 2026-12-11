@@ -1,0 +1,214 @@
+require('dotenv').config();
+
+const express = require('express');
+const { Decimal128, MongoClient } = require('mongodb');
+const path = require('path');
+
+const app = express();
+const port = process.env.PORT || 3000;
+const client = new MongoClient(process.env.MONGODB_URI);
+const database = process.env.MONGODB_DB;
+const listingFields = {
+  name: 1,
+  address: 1,
+  price: 1,
+  bedrooms: 1,
+  'review_scores.review_scores_rating': 1,
+  'images.picture_url': 1
+};
+let filterOptions = { roomTypes: [], amenities: [] };
+let allowedRoomTypes = new Set();
+let allowedAmenities = new Set();
+
+function parsePrice(value, label) {
+  if (value === undefined || value === '') return { value: null };
+  if (typeof value !== 'string' || !/^\d{1,12}(?:\.\d{1,2})?$/.test(value)) {
+    return { error: `${label} must be a non-negative amount with up to two decimal places.` };
+  }
+  return { value: Decimal128.fromString(value) };
+}
+
+function parseInteger(value, label) {
+  if (value === undefined || value === '') return { value: null };
+  if (typeof value !== 'string' || !/^\d+(?:\.0+)?$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    return { error: `${label} must be a non-negative whole number.` };
+  }
+  return { value: Number(value) };
+}
+
+function parseBathrooms(value) {
+  const parsed = parsePrice(value, 'Minimum bathrooms');
+  if (parsed.error || parsed.value === null) return parsed;
+  if (!Number.isInteger(Number(parsed.value.toString()) * 2)) {
+    return { error: 'Minimum bathrooms must use whole or half-bath increments.' };
+  }
+  return parsed;
+}
+
+function parseRating(value) {
+  if (value === undefined || value === '') return { value: null };
+  if (typeof value !== 'string' || !/^\d(?:\.\d)?$/.test(value)) {
+    return { error: 'Minimum rating must be from 0 to 5 in half-star increments.' };
+  }
+  const rating = Number(value);
+  if (rating > 5 || !Number.isInteger(rating * 2)) {
+    return { error: 'Minimum rating must be from 0 to 5 in half-star increments.' };
+  }
+  return { value: rating };
+}
+
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.get('/api/filter-options', (req, res) => {
+  res.json(filterOptions);
+});
+
+app.get('/api/listings', async (req, res) => {
+  if (req.query.location !== undefined && typeof req.query.location !== 'string') {
+    return res.status(400).json({ error: 'Location must be a single text value.' });
+  }
+  if (req.query.checkIn !== undefined || req.query.checkOut !== undefined) {
+    return res.status(400).json({ error: 'Date filtering is not supported by this dataset.' });
+  }
+
+  const minPrice = parsePrice(req.query.minPrice, 'Minimum price');
+  const maxPrice = parsePrice(req.query.maxPrice, 'Maximum price');
+  const minGuests = parseInteger(req.query.minGuests, 'Minimum guests');
+  const minBedrooms = parseInteger(req.query.minBedrooms, 'Minimum bedrooms');
+  const minBathrooms = parseBathrooms(req.query.minBathrooms);
+  const minRating = parseRating(req.query.minRating);
+  if (minPrice.error) return res.status(400).json({ error: minPrice.error });
+  if (maxPrice.error) return res.status(400).json({ error: maxPrice.error });
+  if (minGuests.error) return res.status(400).json({ error: minGuests.error });
+  if (minBedrooms.error) return res.status(400).json({ error: minBedrooms.error });
+  if (minBathrooms.error) return res.status(400).json({ error: minBathrooms.error });
+  if (minRating.error) return res.status(400).json({ error: minRating.error });
+  if (minPrice.value && maxPrice.value
+      && Number(minPrice.value.toString()) > Number(maxPrice.value.toString())) {
+    return res.status(400).json({ error: 'Minimum price cannot be higher than maximum price.' });
+  }
+
+  const roomType = req.query.roomType;
+  if (roomType !== undefined && typeof roomType !== 'string') {
+    return res.status(400).json({ error: 'Room type must be a single value.' });
+  }
+  if (roomType && !allowedRoomTypes.has(roomType)) {
+    return res.status(400).json({ error: 'Choose a room type from the available options.' });
+  }
+
+  const rawAmenities = req.query.amenities;
+  let amenities = [];
+  if (rawAmenities !== undefined) {
+    if (typeof rawAmenities === 'string') {
+      amenities = [rawAmenities];
+    } else if (Array.isArray(rawAmenities) && rawAmenities.every(value => typeof value === 'string')) {
+      amenities = rawAmenities;
+    } else {
+      return res.status(400).json({ error: 'Amenities must be selected from the available options.' });
+    }
+  }
+  amenities = [...new Set(amenities)];
+  if (amenities.some(amenity => !allowedAmenities.has(amenity))) {
+    return res.status(400).json({ error: 'Choose amenities from the available options.' });
+  }
+
+  const location = (req.query.location || '').trim().slice(0, 80);
+  const filter = {
+    'images.picture_url': { $type: 'string', $ne: '' }
+  };
+
+  const price = {};
+  if (minPrice.value) price.$gte = minPrice.value;
+  if (maxPrice.value) price.$lte = maxPrice.value;
+  if (Object.keys(price).length) filter.price = price;
+  if (minGuests.value > 0) filter.accommodates = { $gte: minGuests.value };
+  if (minBedrooms.value > 0) filter.bedrooms = { $gte: minBedrooms.value };
+  if (minBathrooms.value && Number(minBathrooms.value.toString()) > 0) {
+    filter.bathrooms = { $gte: minBathrooms.value };
+  }
+  if (roomType) filter.room_type = roomType;
+  if (amenities.length) filter.amenities = { $all: amenities };
+  if (minRating.value > 0) {
+    filter['review_scores.review_scores_rating'] = { $gte: minRating.value * 20 };
+  }
+
+  if (location) {
+    const escapedLocation = location.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = new RegExp(escapedLocation, 'i');
+    filter.$or = [
+      { 'address.market': match },
+      { 'address.suburb': match },
+      { 'address.government_area': match },
+      { 'address.street': match }
+    ];
+  }
+
+  try {
+    const [result] = await client.db(database).collection('listingsAndReviews').aggregate([
+      { $match: filter },
+      {
+        $facet: {
+          listings: [
+            { $project: listingFields },
+            { $limit: 24 }
+          ],
+          total: [{ $count: 'count' }]
+        }
+      }
+    ])
+      .toArray();
+
+    const listings = result.listings.map(listing => ({
+      name: listing.name || 'Unnamed listing',
+      location: [
+        listing.address?.suburb,
+        listing.address?.market || listing.address?.government_area,
+        listing.address?.country
+      ].filter(Boolean).join(', ') || 'Location not listed',
+      price: listing.price == null ? null : Number(listing.price.toString()),
+      bedrooms: Number.isInteger(listing.bedrooms) ? listing.bedrooms : null,
+      rating: Number.isFinite(listing.review_scores?.review_scores_rating)
+        ? listing.review_scores.review_scores_rating
+        : null,
+      image: listing.images?.picture_url || ''
+    }));
+
+    res.json({ listings, total: result.total[0]?.count || 0 });
+  } catch (error) {
+    console.error('Listing search query failed:', error.name);
+    res.status(500).json({ error: 'Could not load listings. Please try again.' });
+  }
+});
+
+async function start() {
+  if (!process.env.MONGODB_URI || !database) {
+    throw new Error('Set MONGODB_URI and MONGODB_DB in .env before starting the app.');
+  }
+
+  await client.connect();
+  const collection = client.db(database).collection('listingsAndReviews');
+  const [roomTypes, amenities] = await Promise.all([
+    collection.distinct('room_type'),
+    collection.distinct('amenities')
+  ]);
+  filterOptions = {
+    roomTypes: roomTypes.filter(value => typeof value === 'string' && value.length > 0).sort(),
+    amenities: amenities
+      .filter(value => typeof value === 'string' && value.trim() && !value.startsWith('translation missing:'))
+      .sort((a, b) => a.localeCompare(b))
+  };
+  allowedRoomTypes = new Set(filterOptions.roomTypes);
+  allowedAmenities = new Set(filterOptions.amenities);
+
+  app.listen(port, () => {
+    const appUrl = process.env.CODESPACE_NAME && process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN
+      ? `https://${process.env.CODESPACE_NAME}-${port}.${process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}`
+      : `http://localhost:${port}`;
+    console.log(`SplitStay is running at ${appUrl}`);
+  });
+}
+
+start().catch(() => {
+  console.error('Could not start SplitStay. Check the MongoDB settings in .env.');
+  process.exitCode = 1;
+});

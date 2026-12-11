@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#fffaf7">
+    <title>SplitStay — Find your place</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="SplitStay home">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>splitstay</span>
+      </a>
+      <span class="header-note">Real stays, ready to explore</span>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="page-title">
+        <p class="eyebrow">YOUR NEXT GETAWAY STARTS HERE</p>
+        <h1 id="page-title">Find a place<br>to call <span>yours.</span></h1>
+        <p class="intro">Search real stays by city or neighborhood and find a spot that feels right.</p>
+
+        <form id="search-form" class="search-form">
+          <label for="location">Where do you want to go?</label>
+          <div class="search-controls">
+            <input id="location" name="location" type="search" value="Porto"
+              placeholder="Try Porto or Mile End" autocomplete="off">
+            <button type="submit">
+              <span aria-hidden="true">⌕</span>
+              <span>Search stays</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="filters-section" aria-labelledby="filters-title">
+        <form id="filters-form" class="filter-panel">
+          <div class="filter-panel-heading">
+            <div>
+              <p class="eyebrow">MAKE IT YOURS</p>
+              <h2 id="filters-title">Refine your stay</h2>
+            </div>
+          </div>
+          <div class="filter-grid">
+            <label for="min-price">
+              Minimum nightly price
+              <span class="filter-input">
+                <span aria-hidden="true">$</span>
+                <input id="min-price" name="minPrice" type="number" min="0" step="0.01" placeholder="Any">
+              </span>
+            </label>
+            <label for="max-price">
+              Maximum nightly price
+              <span class="filter-input">
+                <span aria-hidden="true">$</span>
+                <input id="max-price" name="maxPrice" type="number" min="0" step="0.01" placeholder="Any">
+              </span>
+            </label>
+            <label for="min-guests">
+              Minimum guests
+              <span class="stepper">
+                <button class="stepper-button" type="button" data-target="min-guests" data-step="-1" aria-label="Decrease minimum guests">−</button>
+                <input id="min-guests" name="minGuests" type="number" min="0" step="1" value="0">
+                <button class="stepper-button" type="button" data-target="min-guests" data-step="1" aria-label="Increase minimum guests">+</button>
+              </span>
+            </label>
+            <label for="min-bedrooms">
+              Minimum bedrooms
+              <span class="stepper">
+                <button class="stepper-button" type="button" data-target="min-bedrooms" data-step="-1" aria-label="Decrease minimum bedrooms">−</button>
+                <input id="min-bedrooms" name="minBedrooms" type="number" min="0" step="1" value="0">
+                <button class="stepper-button" type="button" data-target="min-bedrooms" data-step="1" aria-label="Increase minimum bedrooms">+</button>
+              </span>
+            </label>
+            <label for="min-bathrooms">
+              Minimum bathrooms
+              <span class="stepper">
+                <button class="stepper-button" type="button" data-target="min-bathrooms" data-step="-0.5" aria-label="Decrease minimum bathrooms">−</button>
+                <input id="min-bathrooms" name="minBathrooms" type="number" min="0" step="0.5" value="0">
+                <button class="stepper-button" type="button" data-target="min-bathrooms" data-step="0.5" aria-label="Increase minimum bathrooms">+</button>
+              </span>
+            </label>
+            <label for="room-type">
+              Room type
+              <span class="filter-input">
+                <select id="room-type" name="roomType">
+                  <option value="">Any room type</option>
+                </select>
+              </span>
+            </label>
+            <label for="min-rating">
+              Minimum review rating
+              <span class="filter-input">
+                <select id="min-rating" name="minRating">
+                  <option value="">Any rating</option>
+                  <option value="3">3.0+</option>
+                  <option value="3.5">3.5+</option>
+                  <option value="4">4.0+</option>
+                  <option value="4.5">4.5+</option>
+                  <option value="5">5.0</option>
+                </select>
+              </span>
+            </label>
+          </div>
+          <details class="amenity-picker">
+            <summary>
+              <span>Amenities</span>
+              <span id="amenity-selection-count" class="amenity-selection-count">0 selected</span>
+            </summary>
+            <p class="amenity-help">Select multiple amenities. A listing must include every selected item.</p>
+            <input id="amenity-search" class="amenity-search" type="search" placeholder="Find an amenity" aria-label="Find an amenity">
+            <div id="amenity-options" class="amenity-options"></div>
+            <p id="filter-options-status" class="filter-options-status" role="status"></p>
+          </details>
+          <p class="filter-help">Listings missing bedroom, bathroom, or rating data won’t match when that minimum is set.</p>
+          <div class="filter-actions">
+            <button type="submit" class="apply-filters">Apply Filters</button>
+            <button type="button" id="clear-filters" class="clear-filters">Clear All</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="results-section" aria-labelledby="results-title">
+        <div class="results-heading">
+          <div>
+            <p class="eyebrow">HANDPICKED FOR YOUR SEARCH</p>
+            <h2 id="results-title">Places to stay</h2>
+          </div>
+          <p id="result-count" class="result-count" aria-live="polite"></p>
+        </div>
+        <p id="status" class="status" role="status">Finding stays for you…</p>
+        <div id="listings" class="listings-grid"></div>
+      </section>
+    </main>
+
+    <footer>Stay curious. Find somewhere wonderful.</footer>
+  </body>
+</html>

@@ -399,6 +399,32 @@ h1 span {
   margin: 50px auto 72px;
 }
 
+.expenses-section {
+  width: min(1120px, calc(100% - 44px));
+  margin: 48px auto 0;
+  padding: 26px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+
+.expenses-section .results-heading { margin-bottom: 18px; }
+.expense-intro, .expense-help { max-width: 360px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.expense-form { display: grid; grid-template-columns: 1.1fr .7fr .8fr 1.4fr auto; align-items: end; gap: 12px; }
+.expense-form label { display: grid; gap: 7px; color: #514a44; font-size: 11px; font-weight: 700; }
+.expense-form input { width: 100%; min-width: 0; min-height: 42px; padding: 0 10px; border: 1px solid #e8dfd8; border-radius: 9px; background: #fff; color: var(--ink); font: inherit; font-size: 12px; }
+.expense-form button { min-height: 42px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 9px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; }
+.expense-help { max-width: none; margin-top: 12px; }
+.balance-grid { margin-top: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.balance-card { padding: 13px 14px; display: grid; gap: 5px; border: 1px solid #f0d4cd; border-radius: 11px; background: #fff; font-size: 12px; }
+.balance-card span { color: var(--accent-dark); }
+.balance-card.is-credit span { color: #35745b; }
+.expense-list { margin-top: 12px; display: grid; gap: 10px; }
+.expense-card { padding: 15px; border: 1px solid var(--line); border-radius: 11px; background: #fff; font-size: 12px; }
+.expense-card-heading { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.expense-card p { color: var(--muted); line-height: 1.5; }
+.expense-card ul { margin-bottom: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; color: #514a44; }
+
 .results-heading {
   margin-bottom: 21px;
   display: flex;
@@ -534,6 +560,8 @@ footer {
   .listings-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .expense-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 520px) {
@@ -556,6 +584,9 @@ footer {
   .filter-grid {
     gap: 12px 9px;
   }
+
+  .expense-form { grid-template-columns: 1fr; }
+  .expenses-section { padding: 20px; }
 
   .amenity-options {
     grid-template-columns: 1fr;

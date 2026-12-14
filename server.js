@@ -8,6 +8,7 @@ const app = express();
 const port = process.env.PORT || 3000;
 const client = new MongoClient(process.env.MONGODB_URI);
 const database = process.env.MONGODB_DB;
+const team = process.env.TEAM;
 const listingFields = {
   name: 1,
   address: 1,
@@ -57,10 +58,93 @@ function parseRating(value) {
   return { value: rating };
 }
 
+app.use(express.json({ limit: '20kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/api/filter-options', (req, res) => {
   res.json(filterOptions);
+});
+
+function expenseCollection() {
+  return client.db(process.env.APP_DB || 'info430_apps').collection(`${team}_expenses`);
+}
+
+function expenseSummary(expenses) {
+  const balances = new Map();
+  const rows = expenses.map(expense => {
+    const people = expense.people;
+    const baseShare = Math.floor(expense.amountCents / people.length);
+    const extraCents = expense.amountCents % people.length;
+    const shares = people.map((person, index) => {
+      const shareCents = baseShare + (index < extraCents ? 1 : 0);
+      balances.set(person, (balances.get(person) || 0) + shareCents);
+      return { person, amountCents: shareCents };
+    });
+    balances.set(expense.paidBy, (balances.get(expense.paidBy) || 0) - expense.amountCents);
+    return {
+      id: expense._id.toString(),
+      description: expense.description,
+      amountCents: expense.amountCents,
+      paidBy: expense.paidBy,
+      people,
+      shares,
+      createdAt: expense.createdAt
+    };
+  });
+  return {
+    expenses: rows,
+    balances: [...balances.entries()].map(([person, netCents]) => ({ person, netCents }))
+      .sort((a, b) => a.person.localeCompare(b.person))
+  };
+}
+
+app.get('/api/expenses', async (req, res) => {
+  try {
+    const expenses = await expenseCollection().find({}).sort({ createdAt: -1 }).limit(500).toArray();
+    res.json(expenseSummary(expenses));
+  } catch (error) {
+    console.error('Expense list query failed:', error.name);
+    res.status(500).json({ error: 'Could not load trip expenses. Please try again.' });
+  }
+});
+
+app.post('/api/expenses', async (req, res) => {
+  const { description, amount, paidBy, people } = req.body || {};
+  if (typeof description !== 'string' || !description.trim() || description.trim().length > 100) {
+    return res.status(400).json({ error: 'Enter a description up to 100 characters.' });
+  }
+  if (typeof amount !== 'string' || !/^\d{1,8}(?:\.\d{1,2})?$/.test(amount)) {
+    return res.status(400).json({ error: 'Enter an amount from $0.01 to $99,999,999.99.' });
+  }
+  const amountCents = Math.round(Number(amount) * 100);
+  if (amountCents < 1 || !Number.isSafeInteger(amountCents)) {
+    return res.status(400).json({ error: 'Expense amount must be at least $0.01.' });
+  }
+  if (!Array.isArray(people) || people.length < 1 || people.length > 20
+      || people.some(person => typeof person !== 'string' || !person.trim() || person.trim().length > 50)) {
+    return res.status(400).json({ error: 'Add between 1 and 20 participant names, up to 50 characters each.' });
+  }
+  const cleanedPeople = [...new Map(people.map(person => [person.trim().toLocaleLowerCase(), person.trim()])).values()];
+  if (cleanedPeople.length !== people.length) {
+    return res.status(400).json({ error: 'Participant names must be unique for each expense.' });
+  }
+  if (typeof paidBy !== 'string' || !cleanedPeople.some(person => person.toLocaleLowerCase() === paidBy.trim().toLocaleLowerCase())) {
+    return res.status(400).json({ error: 'The person who paid must be included in the split.' });
+  }
+
+  try {
+    await expenseCollection().insertOne({
+      description: description.trim(),
+      amountCents,
+      paidBy: cleanedPeople.find(person => person.toLocaleLowerCase() === paidBy.trim().toLocaleLowerCase()),
+      people: cleanedPeople,
+      createdAt: new Date()
+    });
+    res.status(201).json({ message: 'Expense saved.' });
+  } catch (error) {
+    console.error('Expense insert failed:', error.name);
+    res.status(500).json({ error: 'Could not save this expense. Please try again.' });
+  }
 });
 
 app.get('/api/listings', async (req, res) => {
@@ -184,7 +268,9 @@ async function start() {
   if (!process.env.MONGODB_URI || !database) {
     throw new Error('Set MONGODB_URI and MONGODB_DB in .env before starting the app.');
   }
-
+  if (!team || !/^[a-zA-Z0-9_-]+$/.test(team)) {
+    throw new Error('Set TEAM in .env to your team identifier before starting the app.');
+  }
   await client.connect();
   const collection = client.db(database).collection('listingsAndReviews');
   const [roomTypes, amenities] = await Promise.all([

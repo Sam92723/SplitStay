@@ -18,11 +18,75 @@ const amenitySearch = document.querySelector('#amenity-search');
 const amenityOptions = document.querySelector('#amenity-options');
 const amenitySelectionCount = document.querySelector('#amenity-selection-count');
 const filterOptionsStatus = document.querySelector('#filter-options-status');
+const expenseForm = document.querySelector('#expense-form');
+const expenseStatus = document.querySelector('#expense-status');
+const expenseBalances = document.querySelector('#expense-balances');
+const expenseList = document.querySelector('#expense-list');
 const money = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
   maximumFractionDigits: 0
 });
+
+function dollars(cents) {
+  return (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+}
+
+function makeExpenseLine(text) {
+  const line = document.createElement('p');
+  line.textContent = text;
+  return line;
+}
+
+async function loadExpenses() {
+  try {
+    const response = await fetch('/api/expenses');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not load trip expenses.');
+
+    expenseBalances.replaceChildren();
+    for (const balance of data.balances) {
+      const card = document.createElement('article');
+      card.className = `balance-card${balance.netCents < 0 ? ' is-credit' : ''}`;
+      const name = document.createElement('strong');
+      name.textContent = balance.person;
+      const amount = document.createElement('span');
+      amount.textContent = balance.netCents > 0
+        ? `owes ${dollars(balance.netCents)}`
+        : balance.netCents < 0 ? `is owed ${dollars(-balance.netCents)}` : 'settled up';
+      card.append(name, amount);
+      expenseBalances.append(card);
+    }
+
+    expenseList.replaceChildren();
+    for (const expense of data.expenses) {
+      const card = document.createElement('article');
+      card.className = 'expense-card';
+      const heading = document.createElement('div');
+      heading.className = 'expense-card-heading';
+      const title = document.createElement('strong');
+      title.textContent = expense.description;
+      const total = document.createElement('strong');
+      total.textContent = dollars(expense.amountCents);
+      heading.append(title, total);
+      card.append(heading, makeExpenseLine(`Paid by ${expense.paidBy} · shared by ${expense.people.join(', ')}`));
+      const shares = document.createElement('ul');
+      for (const share of expense.shares) {
+        const item = document.createElement('li');
+        item.textContent = `${share.person}: ${dollars(share.amountCents)}`;
+        shares.append(item);
+      }
+      card.append(shares);
+      expenseList.append(card);
+    }
+    if (!data.expenses.length) expenseStatus.textContent = 'No trip expenses yet. Add the first one above.';
+    else expenseStatus.textContent = '';
+  } catch (error) {
+    expenseStatus.textContent = error instanceof Error && error.message
+      ? error.message
+      : 'Could not load trip expenses. Please try again.';
+  }
+}
 
 function createListingCard(listing) {
   const card = document.createElement('article');
@@ -190,4 +254,33 @@ loadFilterOptions().catch(error => {
     : 'Could not load filter options. Please try again.';
 });
 
+expenseForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  expenseStatus.textContent = 'Saving expense…';
+  const values = new FormData(expenseForm);
+  const body = {
+    description: values.get('description'),
+    amount: values.get('amount'),
+    paidBy: values.get('paidBy'),
+    people: String(values.get('people')).split(',').map(person => person.trim()).filter(Boolean)
+  };
+  try {
+    const response = await fetch('/api/expenses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not save this expense.');
+    expenseForm.reset();
+    expenseStatus.textContent = result.message;
+    await loadExpenses();
+  } catch (error) {
+    expenseStatus.textContent = error instanceof Error && error.message
+      ? error.message
+      : 'Could not save this expense. Please try again.';
+  }
+});
+
 searchListings();
+loadExpenses();

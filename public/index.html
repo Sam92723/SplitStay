@@ -123,6 +123,27 @@
         </form>
       </section>
 
+      <section class="expenses-section" aria-labelledby="expenses-title">
+        <div class="results-heading">
+          <div>
+            <p class="eyebrow">KEEP THE GROUP IN SYNC</p>
+            <h2 id="expenses-title">Trip expenses</h2>
+          </div>
+          <p class="expense-intro">Add a cost and split it equally among the people who shared it.</p>
+        </div>
+        <form id="expense-form" class="expense-form">
+          <label>Description<input name="description" maxlength="100" required placeholder="Groceries, taxi, museum tickets"></label>
+          <label>Total cost ($)<input name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></label>
+          <label>Paid by<input name="paidBy" maxlength="50" required placeholder="Name"></label>
+          <label>People sharing this cost<input name="people" required placeholder="Names separated by commas"></label>
+          <button type="submit" class="apply-filters">Add expense</button>
+        </form>
+        <p class="expense-help">Enter every person who shares this cost, including the person who paid. Net owed is their share minus what they paid.</p>
+        <p id="expense-status" class="status" role="status"></p>
+        <div id="expense-balances" class="balance-grid"></div>
+        <div id="expense-list" class="expense-list"></div>
+      </section>
+
       <section class="results-section" aria-labelledby="results-title">
         <div class="results-heading">
           <div>

@@ -606,6 +606,25 @@ h2 {
   overflow-wrap: anywhere;
 }
 
+.booking-status.is-error,
+.booking-status.is-success {
+  padding: 8px 10px;
+  border: 1px solid;
+  border-radius: 8px;
+}
+
+.booking-status.is-error {
+  border-color: #efc3bd;
+  background: #fff3f1;
+  color: #a93625;
+}
+
+.booking-status.is-success {
+  border-color: #bfdfcf;
+  background: #f0faf4;
+  color: #286547;
+}
+
 .saved-bookings {
   margin-top: 7px;
   display: grid;

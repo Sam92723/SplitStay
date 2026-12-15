@@ -1,7 +1,8 @@
 require('dotenv').config();
 
+const { createHash, randomBytes } = require('crypto');
 const express = require('express');
-const { Decimal128, MongoClient } = require('mongodb');
+const { Decimal128, MongoClient, ObjectId } = require('mongodb');
 const path = require('path');
 
 const app = express();
@@ -9,7 +10,10 @@ const port = process.env.PORT || 3000;
 const client = new MongoClient(process.env.MONGODB_URI);
 const database = process.env.MONGODB_DB;
 const team = process.env.TEAM;
+const maxBookingNights = 365;
+const millisecondsPerNight = 24 * 60 * 60 * 1000;
 const listingFields = {
+  _id: 1,
   name: 1,
   address: 1,
   price: 1,
@@ -67,6 +71,21 @@ app.get('/api/filter-options', (req, res) => {
 
 function expenseCollection() {
   return client.db(process.env.APP_DB || 'info430_apps').collection(`${team}_expenses`);
+}
+
+function bookingCollection() {
+  return client.db(process.env.APP_DB || 'info430_apps').collection(`${team}_bookings`);
+}
+
+function parseUtcDate(value, label) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return { error: `${label} must be a valid date in YYYY-MM-DD format.` };
+  }
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+    return { error: `${label} must be a valid date in YYYY-MM-DD format.` };
+  }
+  return { value: date };
 }
 
 function expenseSummary(expenses) {
@@ -144,6 +163,99 @@ app.post('/api/expenses', async (req, res) => {
   } catch (error) {
     console.error('Expense insert failed:', error.name);
     res.status(500).json({ error: 'Could not save this expense. Please try again.' });
+  }
+});
+
+app.post('/api/bookings', async (req, res) => {
+  const { listingId, checkIn, checkOut } = req.body || {};
+  if (typeof listingId !== 'string' || !listingId.trim() || listingId.length > 100) {
+    return res.status(400).json({ error: 'Choose a valid listing.' });
+  }
+
+  const parsedCheckIn = parseUtcDate(checkIn, 'Check-in');
+  const parsedCheckOut = parseUtcDate(checkOut, 'Check-out');
+  if (parsedCheckIn.error) return res.status(400).json({ error: parsedCheckIn.error });
+  if (parsedCheckOut.error) return res.status(400).json({ error: parsedCheckOut.error });
+
+  const startUtc = parsedCheckIn.value;
+  const endUtc = parsedCheckOut.value;
+  const nightCount = (endUtc.getTime() - startUtc.getTime()) / millisecondsPerNight;
+  if (!Number.isInteger(nightCount) || nightCount < 1) {
+    return res.status(400).json({ error: 'Check-out must be after check-in.' });
+  }
+  if (nightCount > maxBookingNights) {
+    return res.status(400).json({ error: `A stay cannot exceed ${maxBookingNights} nights.` });
+  }
+
+  try {
+    const listing = await client.db(database).collection('listingsAndReviews')
+      .findOne({ _id: listingId.trim() }, { projection: { _id: 1 } });
+    if (!listing) return res.status(404).json({ error: 'That listing could not be found.' });
+
+    const occupiedNights = [];
+    for (let time = startUtc.getTime(); time < endUtc.getTime(); time += millisecondsPerNight) {
+      occupiedNights.push(new Date(time));
+    }
+
+    const cancellationToken = randomBytes(32).toString('hex');
+    const result = await bookingCollection().insertOne({
+      listingId: listing._id,
+      startUtc,
+      endUtc,
+      occupiedNights,
+      occupiesNights: true,
+      status: 'confirmed',
+      cancellationTokenHash: createHash('sha256').update(cancellationToken).digest('hex'),
+      createdAt: new Date()
+    });
+
+    res.status(201).json({
+      bookingId: result.insertedId.toString(),
+      cancellationToken,
+      checkIn,
+      checkOut,
+      message: 'Your stay is booked.'
+    });
+  } catch (error) {
+    if (error.code === 11000
+        && error.keyPattern?.listingId === 1
+        && error.keyPattern?.occupiedNights === 1) {
+      return res.status(409).json({ error: 'Those nights are already booked for this listing.' });
+    }
+    console.error('Booking insert failed:', error.name);
+    res.status(500).json({ error: 'Could not book this stay. Please try again.' });
+  }
+});
+
+app.post('/api/bookings/:bookingId/cancel', async (req, res) => {
+  const { bookingId } = req.params;
+  const { cancellationToken } = req.body || {};
+  if (!/^[a-fA-F0-9]{24}$/.test(bookingId)) {
+    return res.status(400).json({ error: 'Booking ID is invalid.' });
+  }
+  if (typeof cancellationToken !== 'string' || !/^[a-fA-F0-9]{64}$/.test(cancellationToken)) {
+    return res.status(400).json({ error: 'A valid cancellation token is required.' });
+  }
+
+  try {
+    const result = await bookingCollection().updateOne(
+      {
+        _id: new ObjectId(bookingId),
+        cancellationTokenHash: createHash('sha256').update(cancellationToken).digest('hex'),
+        occupiesNights: true
+      },
+      {
+        $set: { occupiesNights: false, status: 'cancelled', cancelledAt: new Date() },
+        $unset: { cancellationTokenHash: '' }
+      }
+    );
+    if (!result.matchedCount) {
+      return res.status(404).json({ error: 'Booking was not found or has already been cancelled.' });
+    }
+    res.json({ message: 'Your booking has been cancelled.' });
+  } catch (error) {
+    console.error('Booking cancellation failed:', error.name);
+    res.status(500).json({ error: 'Could not cancel this booking. Please try again.' });
   }
 });
 
@@ -243,6 +355,7 @@ app.get('/api/listings', async (req, res) => {
       .toArray();
 
     const listings = result.listings.map(listing => ({
+      id: listing._id.toString(),
       name: listing.name || 'Unnamed listing',
       location: [
         listing.address?.suburb,
@@ -272,6 +385,14 @@ async function start() {
     throw new Error('Set TEAM in .env to your team identifier before starting the app.');
   }
   await client.connect();
+  await bookingCollection().createIndex(
+    { listingId: 1, occupiedNights: 1 },
+    {
+      name: 'unique_active_listing_night',
+      unique: true,
+      partialFilterExpression: { occupiesNights: true }
+    }
+  );
   const collection = client.db(database).collection('listingsAndReviews');
   const [roomTypes, amenities] = await Promise.all([
     collection.distinct('room_type'),
@@ -294,7 +415,8 @@ async function start() {
   });
 }
 
-start().catch(() => {
+start().catch(error => {
   console.error('Could not start SplitStay. Check the MongoDB settings in .env.');
+  console.error('Startup error:', error.name, error.code || '');
   process.exitCode = 1;
 });

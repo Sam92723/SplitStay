@@ -48,6 +48,12 @@ Pick one and show it working:
 - **No double booking.** Let users book nights. Two people booking the same night at the same time must not both succeed.
 - **A dashboard.** A chart page fed by an aggregation pipeline the database runs (not a loop in JavaScript).
 
+### Booking safety
+
+The app's booking form accepts UTC calendar dates, with check-out exclusive, and allows stays up to 365 nights. Bookings are written to the team's `${TEAM}_bookings` collection in `APP_DB`; the sample Airbnb listings remain read-only. A unique index on each active listing-night pair makes an overlapping booking return a conflict instead of confirming twice. The cancellation token is a bearer secret saved in the current browser session; this demo has no user accounts or payment processing.
+
+To verify concurrency, run `npm start` in one terminal, then run `npm run test:booking-concurrency` in another. The test submits overlapping requests together, checks for one `201` and one `409`, verifies a single active shared-night record, and cancels its test bookings.
+
 ## Tips
 
 - One feature at a time. When something breaks, paste the error into the chat.

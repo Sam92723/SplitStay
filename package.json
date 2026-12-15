@@ -6,12 +6,13 @@
   "main": "server.js",
   "scripts": {
     "check": "node scripts/check.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "test:booking-concurrency": "node scripts/test-booking-concurrency.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
     "express": "^4.21.2",
-    "mongodb": "^6.12.0",
-    "mssql": "^11.0.1"
+    "mongodb": "^7.10.0",
+    "mssql": "^12.8.4"
   }
 }

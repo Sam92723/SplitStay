@@ -38,6 +38,54 @@ function makeExpenseLine(text) {
   return line;
 }
 
+function getSavedBookings() {
+  try {
+    const bookings = JSON.parse(sessionStorage.getItem('splitstay-bookings') || '[]');
+    return Array.isArray(bookings) ? bookings : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveBookings(bookings) {
+  sessionStorage.setItem('splitstay-bookings', JSON.stringify(bookings));
+}
+
+function addCancellationButton(container, booking, status) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'cancel-booking';
+  button.textContent = `Cancel ${booking.checkIn} to ${booking.checkOut}`;
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    status.textContent = 'Cancelling your stay…';
+    try {
+      const response = await fetch(`/api/bookings/${encodeURIComponent(booking.bookingId)}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cancellationToken: booking.cancellationToken })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not cancel this booking.');
+      try {
+        saveBookings(getSavedBookings().filter(saved => saved.bookingId !== booking.bookingId));
+      } catch {
+        status.textContent = 'Your booking was cancelled. This browser could not clear its saved cancellation option.';
+      }
+      button.remove();
+      if (!status.textContent.startsWith('Your booking was cancelled. This browser')) {
+        status.textContent = result.message;
+      }
+    } catch (error) {
+      button.disabled = false;
+      status.textContent = error instanceof Error && error.message
+        ? error.message
+        : 'Could not cancel this booking. Please try again.';
+    }
+  });
+  container.append(button);
+}
+
 async function loadExpenses() {
   try {
     const response = await fetch('/api/expenses');
@@ -131,7 +179,85 @@ function createListingCard(listing) {
   }
 
   info.append(address, name, price);
-  card.append(photo, info);
+  const bookingForm = document.createElement('form');
+  bookingForm.className = 'booking-form';
+  bookingForm.setAttribute('aria-label', `Book ${listing.name}`);
+
+  const checkInLabel = document.createElement('label');
+  checkInLabel.textContent = 'Check-in';
+  const checkInInput = document.createElement('input');
+  checkInInput.type = 'date';
+  checkInInput.name = 'checkIn';
+  checkInInput.required = true;
+  checkInLabel.append(checkInInput);
+
+  const checkOutLabel = document.createElement('label');
+  checkOutLabel.textContent = 'Check-out';
+  const checkOutInput = document.createElement('input');
+  checkOutInput.type = 'date';
+  checkOutInput.name = 'checkOut';
+  checkOutInput.required = true;
+  checkOutLabel.append(checkOutInput);
+
+  const bookButton = document.createElement('button');
+  bookButton.type = 'submit';
+  bookButton.textContent = 'Book these dates';
+
+  const bookingStatus = document.createElement('p');
+  bookingStatus.className = 'booking-status';
+  bookingStatus.setAttribute('role', 'status');
+
+  const savedBookings = document.createElement('div');
+  savedBookings.className = 'saved-bookings';
+  for (const booking of getSavedBookings().filter(saved => saved.listingId === listing.id)) {
+    addCancellationButton(savedBookings, booking, bookingStatus);
+  }
+
+  bookingForm.append(checkInLabel, checkOutLabel, bookButton, bookingStatus);
+  bookingForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    bookButton.disabled = true;
+    bookingStatus.textContent = 'Checking availability…';
+    try {
+      const response = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          listingId: listing.id,
+          checkIn: checkInInput.value,
+          checkOut: checkOutInput.value
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not book this stay.');
+
+      const booking = {
+        bookingId: result.bookingId,
+        cancellationToken: result.cancellationToken,
+        listingId: listing.id,
+        checkIn: result.checkIn,
+        checkOut: result.checkOut
+      };
+      try {
+        saveBookings([...getSavedBookings(), booking]);
+      } catch {
+        bookingStatus.textContent = `Booked. Save this cancellation token: ${result.cancellationToken}`;
+      }
+      addCancellationButton(savedBookings, booking, bookingStatus);
+      if (!bookingStatus.textContent.startsWith('Booked. Save this cancellation token:')) {
+        bookingStatus.textContent = result.message;
+      }
+      bookingForm.reset();
+    } catch (error) {
+      bookingStatus.textContent = error instanceof Error && error.message
+        ? error.message
+        : 'Could not book this stay. Please try again.';
+    } finally {
+      bookButton.disabled = false;
+    }
+  });
+
+  card.append(photo, info, bookingForm, savedBookings);
   return card;
 }
 

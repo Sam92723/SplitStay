@@ -186,6 +186,23 @@ app.post('/api/expenses', async (req, res) => {
   }
 });
 
+app.delete('/api/expenses/:expenseId', async (req, res) => {
+  if (!ObjectId.isValid(req.params.expenseId)) {
+    return res.status(400).json({ error: 'Choose a valid expense to delete.' });
+  }
+
+  try {
+    const result = await expenseCollection().deleteOne({ _id: new ObjectId(req.params.expenseId) });
+    if (!result.deletedCount) {
+      return res.status(404).json({ error: 'This expense was already deleted or could not be found.' });
+    }
+    res.json({ message: 'Expense deleted. Balances have been updated.' });
+  } catch (error) {
+    console.error('Expense delete failed:', error.name);
+    res.status(500).json({ error: 'Could not delete this expense. Please try again.' });
+  }
+});
+
 app.post('/api/settlements', async (req, res) => {
   const { from, to, amount } = req.body || {};
   if (typeof from !== 'string' || !from.trim() || from.trim().length > 50

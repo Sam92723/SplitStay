@@ -12,6 +12,16 @@ You bring the idea. An AI agent writes the code. Everything runs in your browser
 
 The video shows: the base app (2 pts), your user and two features (3 pts), your database challenge (3 pts), and building with AI: one prompt that worked, one thing the AI got wrong, how you caught it (2 pts). Full rubric on Canvas.
 
+### Building with AI: a short video segment
+
+You can use this example for the AI part of your video:
+
+- **A prompt that worked:** “Add a trip expense feature for groups. Let us record a cost, who paid, and who shares it. Split the cost equally and show each person's balance.” The app now saves receipts and calculates what each person owes or is owed.
+- **What the AI got wrong:** When asked whether the “advanced feature” was implemented, the AI first answered about the database challenge and fast search. It misunderstood that the question referred to the advanced search filters shown in the repository screenshot.
+- **How we caught it:** We shared the screenshot showing “Implement advanced search filters” and clarified what “advanced feature” meant. The AI then checked the app's filters and confirmed they were implemented.
+
+In your own words, explain that you corrected the AI by giving it the screenshot and checking its answer against the actual app.
+
 ## Step 1 (today, on your own): the base app
 
 You do three things. The AI agent does the rest.

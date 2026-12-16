@@ -26,3 +26,7 @@ Do not edit any files yet—just explain and compare the options first."
 2026-12-14 - "Update the front-end booking UI in this repo so it displays clear error feedback when POST /api/bookings fails (especially HTTP 409 conflicts). Inspect the existing front-end files and booking form/request handler. Ensure previous error messages clear when the user changes inputs or a subsequent booking succeeds. Show which front-end files were updated and how to test the error state in the browser." - Styled booking failures as accessible alerts, clarified 409 conflict feedback, and clears stale errors when dates change or a booking succeeds.
 
 2026-12-16 - "Add a Splitwise-style settle-up feature so a person can record paying another person, see the payment marked as paid, and have the outstanding balances update." - Added validated repayment recording, team-specific settlement storage, updated net balances, and a payment history section.
+
+2026-12-16 - "Add a way to delete a saved trip expense." - Added a confirmed delete action to each expense card and a team-scoped API route that removes the selected receipt and refreshes balances.
+
+2026-12-16 - "Update the Building with AI part for our milestone video and then push everything." - Added an accurate video outline with a successful expense prompt and the advanced-search misunderstanding we caught with the repository screenshot.

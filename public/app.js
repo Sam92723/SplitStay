@@ -205,7 +205,33 @@ async function loadExpenses() {
         item.textContent = `${share.person}: ${dollars(share.amountCents)}`;
         shares.append(item);
       }
-      card.append(shares);
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'delete-expense';
+      deleteButton.textContent = 'Delete expense';
+      deleteButton.setAttribute('aria-label', `Delete expense: ${expense.description}`);
+      deleteButton.addEventListener('click', async () => {
+        const confirmed = window.confirm(
+          `Delete “${expense.description}”? Balances will be recalculated. Recorded payments stay in payment history.`
+        );
+        if (!confirmed) return;
+
+        deleteButton.disabled = true;
+        expenseStatus.textContent = 'Deleting expense…';
+        try {
+          const response = await fetch(`/api/expenses/${encodeURIComponent(expense.id)}`, { method: 'DELETE' });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'Could not delete this expense.');
+          await loadExpenses();
+          expenseStatus.textContent = result.message;
+        } catch (error) {
+          deleteButton.disabled = false;
+          expenseStatus.textContent = error instanceof Error && error.message
+            ? error.message
+            : 'Could not delete this expense. Please try again.';
+        }
+      });
+      card.append(shares, deleteButton);
       expenseList.append(card);
     }
     if (!data.expenses.length) expenseStatus.textContent = 'No trip expenses yet. Add the first one above.';

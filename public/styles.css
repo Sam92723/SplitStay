@@ -424,6 +424,9 @@ h1 span {
 .expense-card-heading { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 .expense-card p { color: var(--muted); line-height: 1.5; }
 .expense-card ul { margin-bottom: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; color: #514a44; }
+.delete-expense { margin-top: 12px; padding: 7px 10px; border: 1px solid #e4c9c1; border-radius: 8px; background: #fff; color: #a33f32; cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; }
+.delete-expense:hover { border-color: #c96a5c; background: #fff7f5; }
+.delete-expense:disabled { cursor: wait; opacity: .6; }
 .settlement-section { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
 .settlement-heading { margin-bottom: 13px; }
 .settlement-heading h3, .payment-history-title { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 19px; font-weight: 600; }

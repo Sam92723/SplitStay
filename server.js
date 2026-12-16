@@ -73,6 +73,10 @@ function expenseCollection() {
   return client.db(process.env.APP_DB || 'info430_apps').collection(`${team}_expenses`);
 }
 
+function settlementCollection() {
+  return client.db(process.env.APP_DB || 'info430_apps').collection(`${team}_settlements`);
+}
+
 function bookingCollection() {
   return client.db(process.env.APP_DB || 'info430_apps').collection(`${team}_bookings`);
 }
@@ -88,7 +92,7 @@ function parseUtcDate(value, label) {
   return { value: date };
 }
 
-function expenseSummary(expenses) {
+function expenseSummary(expenses, settlements = []) {
   const balances = new Map();
   const rows = expenses.map(expense => {
     const people = expense.people;
@@ -110,8 +114,21 @@ function expenseSummary(expenses) {
       createdAt: expense.createdAt
     };
   });
+  const settlementRows = settlements.map(settlement => {
+    balances.set(settlement.from, (balances.get(settlement.from) || 0) - settlement.amountCents);
+    balances.set(settlement.to, (balances.get(settlement.to) || 0) + settlement.amountCents);
+    return {
+      id: settlement._id.toString(),
+      from: settlement.from,
+      to: settlement.to,
+      amountCents: settlement.amountCents,
+      status: 'Paid',
+      createdAt: settlement.createdAt
+    };
+  });
   return {
     expenses: rows,
+    settlements: settlementRows,
     balances: [...balances.entries()].map(([person, netCents]) => ({ person, netCents }))
       .sort((a, b) => a.person.localeCompare(b.person))
   };
@@ -119,8 +136,11 @@ function expenseSummary(expenses) {
 
 app.get('/api/expenses', async (req, res) => {
   try {
-    const expenses = await expenseCollection().find({}).sort({ createdAt: -1 }).limit(500).toArray();
-    res.json(expenseSummary(expenses));
+    const [expenses, settlements] = await Promise.all([
+      expenseCollection().find({}).sort({ createdAt: -1 }).limit(500).toArray(),
+      settlementCollection().find({}).sort({ createdAt: -1 }).limit(500).toArray()
+    ]);
+    res.json(expenseSummary(expenses, settlements));
   } catch (error) {
     console.error('Expense list query failed:', error.name);
     res.status(500).json({ error: 'Could not load trip expenses. Please try again.' });
@@ -163,6 +183,51 @@ app.post('/api/expenses', async (req, res) => {
   } catch (error) {
     console.error('Expense insert failed:', error.name);
     res.status(500).json({ error: 'Could not save this expense. Please try again.' });
+  }
+});
+
+app.post('/api/settlements', async (req, res) => {
+  const { from, to, amount } = req.body || {};
+  if (typeof from !== 'string' || !from.trim() || from.trim().length > 50
+      || typeof to !== 'string' || !to.trim() || to.trim().length > 50) {
+    return res.status(400).json({ error: 'Choose who is paying and who is receiving the payment.' });
+  }
+  if (from.trim() === to.trim()) {
+    return res.status(400).json({ error: 'A person cannot pay themselves.' });
+  }
+  if (typeof amount !== 'string' || !/^\d{1,8}(?:\.\d{1,2})?$/.test(amount)) {
+    return res.status(400).json({ error: 'Enter a payment amount from $0.01 to $99,999,999.99.' });
+  }
+  const amountCents = Math.round(Number(amount) * 100);
+  if (amountCents < 1 || !Number.isSafeInteger(amountCents)) {
+    return res.status(400).json({ error: 'Payment amount must be at least $0.01.' });
+  }
+
+  try {
+    const [expenses, settlements] = await Promise.all([
+      expenseCollection().find({}).sort({ createdAt: -1 }).limit(500).toArray(),
+      settlementCollection().find({}).sort({ createdAt: -1 }).limit(500).toArray()
+    ]);
+    const balances = new Map(expenseSummary(expenses, settlements).balances.map(person => [person.person, person.netCents]));
+    const amountOwed = balances.get(from.trim()) || 0;
+    const amountDue = balances.get(to.trim()) || 0;
+    if (amountOwed <= 0 || amountDue >= 0) {
+      return res.status(400).json({ error: 'Choose someone who owes money and someone who is owed money.' });
+    }
+    if (amountCents > Math.min(amountOwed, -amountDue)) {
+      return res.status(409).json({ error: 'Payment exceeds the balance between these people. Refresh balances and try again.' });
+    }
+
+    await settlementCollection().insertOne({
+      from: from.trim(),
+      to: to.trim(),
+      amountCents,
+      createdAt: new Date()
+    });
+    res.status(201).json({ message: 'Payment recorded and marked paid.' });
+  } catch (error) {
+    console.error('Settlement insert failed:', error.name);
+    res.status(500).json({ error: 'Could not record this payment. Please try again.' });
   }
 });
 

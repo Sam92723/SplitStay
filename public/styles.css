@@ -424,6 +424,22 @@ h1 span {
 .expense-card-heading { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 .expense-card p { color: var(--muted); line-height: 1.5; }
 .expense-card ul { margin-bottom: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; color: #514a44; }
+.settlement-section { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
+.settlement-heading { margin-bottom: 13px; }
+.settlement-heading h3, .payment-history-title { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 19px; font-weight: 600; }
+.settlement-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.settlement-form { display: grid; grid-template-columns: 1fr 1fr .7fr auto; align-items: end; gap: 12px; }
+.settlement-form label { display: grid; gap: 7px; color: #514a44; font-size: 11px; font-weight: 700; }
+.settlement-form select, .settlement-form input { width: 100%; min-width: 0; min-height: 42px; padding: 0 10px; border: 1px solid #e8dfd8; border-radius: 9px; background: #fff; color: var(--ink); font: inherit; font-size: 12px; }
+.settlement-form button { min-height: 42px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 9px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; }
+.settlement-form button:disabled { border-color: #d7cec7; background: #eee9e4; color: #8a817a; cursor: not-allowed; }
+.payment-history-title { margin-top: 22px; font-size: 16px; }
+.settlement-list { margin-top: 10px; display: grid; gap: 8px; }
+.settlement-card { padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 12px; }
+.settlement-details { display: grid; gap: 4px; }
+.settlement-details span { color: var(--muted); font-size: 11px; }
+.paid-status { padding: 4px 8px; border-radius: 12px; background: #e6f2eb; color: #35745b; font-size: 10px; font-weight: 750; }
+.settlement-list > p { margin: 0; color: var(--muted); font-size: 12px; }
 
 .results-heading {
   margin-bottom: 21px;
@@ -666,6 +682,7 @@ footer {
   }
 
   .expense-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settlement-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 520px) {
@@ -690,7 +707,11 @@ footer {
   }
 
   .expense-form { grid-template-columns: 1fr; }
+  .settlement-form { grid-template-columns: 1fr; }
   .expenses-section { padding: 20px; }
+  .settlement-card { grid-template-columns: minmax(0, 1fr) auto; }
+  .settlement-card > .paid-status { grid-column: 2; grid-row: 1; }
+  .settlement-card > strong { grid-column: 1 / -1; }
 
   .amenity-options {
     grid-template-columns: 1fr;

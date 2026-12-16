@@ -22,6 +22,14 @@ const expenseForm = document.querySelector('#expense-form');
 const expenseStatus = document.querySelector('#expense-status');
 const expenseBalances = document.querySelector('#expense-balances');
 const expenseList = document.querySelector('#expense-list');
+const settlementForm = document.querySelector('#settlement-form');
+const settlementFrom = document.querySelector('#settlement-from');
+const settlementTo = document.querySelector('#settlement-to');
+const settlementAmount = document.querySelector('#settlement-amount');
+const settlementSubmit = document.querySelector('#settlement-submit');
+const settlementStatus = document.querySelector('#settlement-status');
+const settlementList = document.querySelector('#settlement-list');
+let currentBalances = [];
 const money = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
@@ -36,6 +44,42 @@ function makeExpenseLine(text) {
   const line = document.createElement('p');
   line.textContent = text;
   return line;
+}
+
+function updateSettlementAmountLimit(balances) {
+  const fromBalance = balances.find(person => person.person === settlementFrom.value)?.netCents || 0;
+  const toBalance = balances.find(person => person.person === settlementTo.value)?.netCents || 0;
+  const maxCents = fromBalance > 0 && toBalance < 0
+    ? Math.min(fromBalance, -toBalance)
+    : 0;
+  settlementAmount.max = (maxCents / 100).toFixed(2);
+  settlementSubmit.disabled = maxCents === 0;
+  if (maxCents > 0) {
+    settlementAmount.value = (maxCents / 100).toFixed(2);
+    settlementStatus.textContent = `Up to ${dollars(maxCents)} can be paid between these people.`;
+  } else if (!balances.some(person => person.netCents > 0) || !balances.some(person => person.netCents < 0)) {
+    settlementAmount.value = '';
+    settlementStatus.textContent = 'There are no outstanding balances to settle.';
+  } else {
+    settlementAmount.value = '';
+    settlementStatus.textContent = 'Choose someone who owes money and someone who is owed money.';
+  }
+}
+
+function populateSettlementSelect(select, people, placeholder, describeBalance) {
+  const previous = select.value;
+  select.replaceChildren();
+  const first = document.createElement('option');
+  first.value = '';
+  first.textContent = placeholder;
+  select.append(first);
+  for (const person of people) {
+    const option = document.createElement('option');
+    option.value = person.person;
+    option.textContent = `${person.person} · ${describeBalance(dollars(Math.abs(person.netCents)))}`;
+    select.append(option);
+  }
+  if (people.some(person => person.person === previous)) select.value = previous;
 }
 
 function getSavedBookings() {
@@ -98,6 +142,7 @@ async function loadExpenses() {
     const response = await fetch('/api/expenses');
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not load trip expenses.');
+    currentBalances = data.balances;
 
     expenseBalances.replaceChildren();
     for (const balance of data.balances) {
@@ -111,6 +156,35 @@ async function loadExpenses() {
         : balance.netCents < 0 ? `is owed ${dollars(-balance.netCents)}` : 'settled up';
       card.append(name, amount);
       expenseBalances.append(card);
+    }
+
+    const debtors = data.balances.filter(person => person.netCents > 0);
+    const creditors = data.balances.filter(person => person.netCents < 0);
+    populateSettlementSelect(settlementFrom, debtors, 'Choose someone who owes', amount => `owes ${amount}`);
+    populateSettlementSelect(settlementTo, creditors, 'Choose someone who is owed', amount => `is owed ${amount}`);
+    updateSettlementAmountLimit(data.balances);
+
+    settlementList.replaceChildren();
+    for (const settlement of data.settlements) {
+      const card = document.createElement('article');
+      card.className = 'settlement-card';
+      const details = document.createElement('div');
+      details.className = 'settlement-details';
+      const title = document.createElement('strong');
+      title.textContent = `${settlement.from} paid ${settlement.to}`;
+      const date = document.createElement('span');
+      date.textContent = new Date(settlement.createdAt).toLocaleString();
+      details.append(title, date);
+      const paid = document.createElement('span');
+      paid.className = 'paid-status';
+      paid.textContent = 'Paid';
+      const amount = document.createElement('strong');
+      amount.textContent = dollars(settlement.amountCents);
+      card.append(details, paid, amount);
+      settlementList.append(card);
+    }
+    if (!data.settlements.length) {
+      settlementList.append(makeExpenseLine('No payments recorded yet.'));
     }
 
     expenseList.replaceChildren();
@@ -433,6 +507,42 @@ expenseForm.addEventListener('submit', async event => {
     expenseStatus.textContent = error instanceof Error && error.message
       ? error.message
       : 'Could not save this expense. Please try again.';
+  }
+});
+
+settlementFrom.addEventListener('change', () => {
+  updateSettlementAmountLimit(currentBalances);
+});
+
+settlementTo.addEventListener('change', () => {
+  updateSettlementAmountLimit(currentBalances);
+});
+
+settlementForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  settlementSubmit.disabled = true;
+  settlementStatus.textContent = 'Recording payment…';
+  const values = new FormData(settlementForm);
+  try {
+    const response = await fetch('/api/settlements', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: values.get('from'),
+        to: values.get('to'),
+        amount: values.get('amount')
+      })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not record this payment.');
+    settlementForm.reset();
+    await loadExpenses();
+    settlementStatus.textContent = result.message;
+  } catch (error) {
+    settlementStatus.textContent = error instanceof Error && error.message
+      ? error.message
+      : 'Could not record this payment. Please try again.';
+    settlementSubmit.disabled = false;
   }
 });
 

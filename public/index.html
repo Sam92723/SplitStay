@@ -141,6 +141,31 @@
         <p class="expense-help">Enter every person who shares this cost, including the person who paid. Net owed is their share minus what they paid.</p>
         <p id="expense-status" class="status" role="status"></p>
         <div id="expense-balances" class="balance-grid"></div>
+        <section class="settlement-section" aria-labelledby="settlement-title">
+          <div class="settlement-heading">
+            <h3 id="settlement-title">Settle up</h3>
+            <p>Record a repayment to update everyone’s balance.</p>
+          </div>
+          <form id="settlement-form" class="settlement-form">
+            <label>Who is paying?
+              <select id="settlement-from" name="from" required>
+                <option value="">Choose someone who owes</option>
+              </select>
+            </label>
+            <label>Who receives it?
+              <select id="settlement-to" name="to" required>
+                <option value="">Choose someone who is owed</option>
+              </select>
+            </label>
+            <label>Payment amount ($)
+              <input id="settlement-amount" name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00">
+            </label>
+            <button id="settlement-submit" type="submit" class="apply-filters">Record payment</button>
+          </form>
+          <p id="settlement-status" class="expense-help" role="status"></p>
+          <h3 class="payment-history-title">Payment history</h3>
+          <div id="settlement-list" class="settlement-list"></div>
+        </section>
         <div id="expense-list" class="expense-list"></div>
       </section>
 
